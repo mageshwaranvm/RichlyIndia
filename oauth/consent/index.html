@@ -87,7 +87,7 @@
       const SUPABASE_URL = "https://ywqbohjcijdujtgmylul.supabase.co";
       const SUPABASE_ANON = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inl3cWJvaGpjaWpkdWp0Z215bHVsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzM1NjIxOTksImV4cCI6MjA4OTEzODE5OX0.DchZOqGyuDhWgTzS4jg7m23NgalS1NBeofVN9uctU0k";
       const authorizationId = new URLSearchParams(window.location.search).get("authorization_id");
-      const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON);
+      let supabaseClient = null;
       const el = (id) => document.getElementById(id);
       let busy = false;
 
@@ -174,10 +174,9 @@
         status("");
         setBusy(true);
         try {
-          const method = approve
-            ? supabaseClient.auth.oauth.approveAuthorization
-            : supabaseClient.auth.oauth.denyAuthorization;
-          const { data, error } = await method.call(supabaseClient.auth.oauth, authorizationId);
+          const { data, error } = approve
+            ? await supabaseClient.auth.oauth.approveAuthorization(authorizationId)
+            : await supabaseClient.auth.oauth.denyAuthorization(authorizationId);
           if (error) throw error;
           if (!data || !data.redirect_url) throw new Error("The authorization response did not include a redirect URL.");
           window.location.assign(data.redirect_url);
@@ -193,11 +192,17 @@
       if (!window.supabase || !window.supabase.createClient) {
         el("intro").textContent = "The sign-in library could not be loaded. Check your connection and reload this page.";
       } else {
-        loadAuthorization().catch((error) => {
-          el("heading").textContent = "Unable to load connection request";
-          el("intro").textContent = "Richly could not verify this request. No access has been approved.";
-          status(error && error.message ? error.message : "Please return to the requesting application and try again.");
-        });
+        try {
+          supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON);
+          loadAuthorization().catch((error) => {
+            el("heading").textContent = "Unable to load connection request";
+            el("intro").textContent = "Richly could not verify this request. No access has been approved.";
+            status(error && error.message ? error.message : "Please return to the requesting application and try again.");
+          });
+        } catch (error) {
+          el("intro").textContent = "Richly could not initialize the sign-in service. No access has been approved.";
+          status(error && error.message ? error.message : "Please reload and try again.");
+        }
       }
     })();
   </script>
