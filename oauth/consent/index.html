@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#101827">
+  <title>Connect to Richly</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0"></script>
+  <style>
+    :root { color-scheme: dark; font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background:#0b1220; color:#edf2f7; }
+    * { box-sizing:border-box; }
+    body { margin:0; min-height:100vh; display:grid; place-items:center; padding:24px; background:radial-gradient(ellipse at top, #1b2a43 0, #0b1220 58%); }
+    main { width:min(100%, 520px); background:#111c2e; border:1px solid #2b3b53; border-radius:20px; padding:28px; box-shadow:0 20px 60px #0005; }
+    .brand { color:#8fd6b5; font-size:13px; font-weight:800; letter-spacing:.14em; text-transform:uppercase; }
+    h1 { margin:10px 0 8px; font-size:27px; }
+    .muted { color:#a9b8cb; line-height:1.55; }
+    .panel { margin:20px 0; padding:16px; border-radius:13px; background:#0c1626; border:1px solid #2b3b53; }
+    .field { margin:14px 0; }
+    label { display:block; margin-bottom:7px; color:#c7d3e2; font-size:13px; font-weight:650; }
+    input { width:100%; padding:12px 13px; color:#f7fafc; background:#0b1220; border:1px solid #3a4b64; border-radius:10px; font:inherit; }
+    input:focus { outline:2px solid #61c69b; outline-offset:2px; }
+    button { border:0; border-radius:10px; padding:12px 16px; font:inherit; font-weight:750; cursor:pointer; }
+    button:disabled { opacity:.55; cursor:wait; }
+    .actions { display:flex; gap:10px; margin-top:20px; }
+    .approve { flex:1; color:#062217; background:#7fe0b1; }
+    .deny { color:#f8d7da; background:#542b37; border:1px solid #7a3d4b; }
+    .secondary { width:100%; color:#dbe7f5; background:#25364e; }
+    .scope { display:inline-block; margin:4px 5px 0 0; padding:5px 9px; border-radius:999px; background:#263a52; color:#d7e7f7; font-size:12px; }
+    .notice { font-size:13px; color:#a9b8cb; line-height:1.55; }
+    .warning { color:#f4d9a3; }
+    .error { color:#ffb4b4; min-height:20px; margin-top:12px; font-size:13px; }
+    .hidden { display:none !important; }
+    .detail { overflow-wrap:anywhere; color:#edf2f7; margin-top:5px; }
+    a { color:#8fd6b5; }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="brand">Richly · Secure connection</div>
+    <h1 id="heading">Connect to Richly</h1>
+    <p id="intro" class="muted">Checking your Richly sign-in…</p>
+
+    <section id="login" class="panel hidden">
+      <h2 style="font-size:18px;margin:0 0 6px">Sign in to Richly</h2>
+      <p class="muted" style="font-size:13px;margin-top:0">Use the same email and password you use in the Richly app. This sign-in shares the existing Richly session; it does not change your app login.</p>
+      <form id="login-form">
+        <div class="field">
+          <label for="email">Email</label>
+          <input id="email" type="email" autocomplete="username" required>
+        </div>
+        <div class="field">
+          <label for="password">Password</label>
+          <input id="password" type="password" autocomplete="current-password" required>
+        </div>
+        <button class="secondary" id="login-button" type="submit">Sign in</button>
+      </form>
+    </section>
+
+    <section id="consent" class="hidden">
+      <div class="panel">
+        <div class="muted" style="font-size:12px">REQUESTING APPLICATION</div>
+        <div id="client-name" class="detail" style="font-size:19px;font-weight:750"></div>
+        <div class="muted" style="font-size:12px;margin-top:16px">REDIRECT ADDRESS</div>
+        <div id="redirect-uri" class="detail"></div>
+        <div class="muted" style="font-size:12px;margin-top:16px">REQUESTED SIGN-IN SCOPES</div>
+        <div id="scopes" class="detail"></div>
+      </div>
+      <div class="panel notice">
+        <strong class="warning">Richly data access</strong>
+        <p>Approving lets this application use the Richly connection described above. Richly blocks OAuth-issued tokens from directly accessing your transaction data row. The Richly MCP connection currently exposes an append-only transaction import action; it does not expose transaction editing, deletion, or export tools.</p>
+        <p>Only approve if you recognize the application and intended to connect it. You can deny the request without changing your Richly data.</p>
+      </div>
+      <div class="actions">
+        <button id="deny-button" class="deny" type="button">Deny</button>
+        <button id="approve-button" class="approve" type="button">Approve access</button>
+      </div>
+    </section>
+
+    <p id="status" class="error" role="status" aria-live="polite"></p>
+    <p class="notice">Richly will never ask you to share your password with the requesting application. Sign-in happens only on this Richly page.</p>
+  </main>
+
+  <script>
+    (function () {
+      "use strict";
+      const SUPABASE_URL = "https://ywqbohjcijdujtgmylul.supabase.co";
+      const SUPABASE_ANON = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inl3cWJvaGpjaWpkdWp0Z215bHVsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzM1NjIxOTksImV4cCI6MjA4OTEzODE5OX0.DchZOqGyuDhWgTzS4jg7m23NgalS1NBeofVN9uctU0k";
+      const authorizationId = new URLSearchParams(window.location.search).get("authorization_id");
+      const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON);
+      const el = (id) => document.getElementById(id);
+      let busy = false;
+
+      function status(message) { el("status").textContent = message || ""; }
+      function show(id) { el(id).classList.remove("hidden"); }
+      function hide(id) { el(id).classList.add("hidden"); }
+      function setBusy(value) {
+        busy = value;
+        ["login-button", "approve-button", "deny-button"].forEach((id) => {
+          const button = el(id);
+          if (button) button.disabled = value;
+        });
+      }
+      function safeText(value, fallback) {
+        return typeof value === "string" && value.trim() ? value.trim() : fallback;
+      }
+
+      async function loadAuthorization() {
+        if (!authorizationId) {
+          el("heading").textContent = "Invalid connection request";
+          el("intro").textContent = "The authorization request is missing its ID. Return to the application that started this connection and try again.";
+          return;
+        }
+
+        el("intro").textContent = "Verifying your Richly account and loading the request…";
+        const { data: userData, error: userError } = await supabaseClient.auth.getUser();
+        if (userError || !userData || !userData.user) {
+          el("intro").textContent = "Sign in to Richly before reviewing this connection request.";
+          show("login");
+          return;
+        }
+
+        const { data, error } = await supabaseClient.auth.oauth.getAuthorizationDetails(authorizationId);
+        if (error) throw error;
+        if (!data) throw new Error("No authorization details were returned.");
+
+        if (!("authorization_id" in data)) {
+          if (data.redirect_url) window.location.assign(data.redirect_url);
+          else throw new Error("The authorization response did not include a redirect URL.");
+          return;
+        }
+
+        el("heading").textContent = "Review connection request";
+        el("intro").textContent = "Check the application and requested sign-in scopes before deciding.";
+        el("client-name").textContent = safeText(data.client_name, "Unnamed application");
+        el("redirect-uri").textContent = safeText(data.redirect_uri, "Not provided");
+        const scopes = safeText(data.scope, "").split(/\s+/).filter(Boolean);
+        const scopeContainer = el("scopes");
+        scopeContainer.textContent = "";
+        if (scopes.length) {
+          scopes.forEach((scope) => {
+            const chip = document.createElement("span");
+            chip.className = "scope";
+            chip.textContent = scope;
+            scopeContainer.appendChild(chip);
+          });
+        } else {
+          scopeContainer.textContent = "No scopes listed";
+        }
+        show("consent");
+      }
+
+      el("login-form").addEventListener("submit", async (event) => {
+        event.preventDefault();
+        if (busy) return;
+        status("");
+        setBusy(true);
+        try {
+          const email = el("email").value.trim();
+          const password = el("password").value;
+          const { error } = await supabaseClient.auth.signInWithPassword({ email, password });
+          if (error) throw error;
+          hide("login");
+          await loadAuthorization();
+        } catch (error) {
+          status(error && error.message ? error.message : "Unable to sign in. Check your details and try again.");
+        } finally {
+          setBusy(false);
+        }
+      });
+
+      async function decide(approve) {
+        if (busy || !authorizationId) return;
+        status("");
+        setBusy(true);
+        try {
+          const method = approve
+            ? supabaseClient.auth.oauth.approveAuthorization
+            : supabaseClient.auth.oauth.denyAuthorization;
+          const { data, error } = await method.call(supabaseClient.auth.oauth, authorizationId);
+          if (error) throw error;
+          if (!data || !data.redirect_url) throw new Error("The authorization response did not include a redirect URL.");
+          window.location.assign(data.redirect_url);
+        } catch (error) {
+          status(error && error.message ? error.message : "Unable to process this connection request.");
+          setBusy(false);
+        }
+      }
+
+      el("approve-button").addEventListener("click", () => decide(true));
+      el("deny-button").addEventListener("click", () => decide(false));
+
+      if (!window.supabase || !window.supabase.createClient) {
+        el("intro").textContent = "The sign-in library could not be loaded. Check your connection and reload this page.";
+      } else {
+        loadAuthorization().catch((error) => {
+          el("heading").textContent = "Unable to load connection request";
+          el("intro").textContent = "Richly could not verify this request. No access has been approved.";
+          status(error && error.message ? error.message : "Please return to the requesting application and try again.");
+        });
+      }
+    })();
+  </script>
+</body>
+</html>
