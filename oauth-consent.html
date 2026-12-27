@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#141210">
+  <meta http-equiv="Cache-Control" content="no-store">
+  <title>Connect to Richly</title>
+  <style>
+    :root{color-scheme:dark;--bg:#0f0f0d;--card:#1a1714;--border:#362f27;--text:#f0ebe3;--muted:#a69a8e;--gold:#c9a84c;--red:#f16b6b}
+    *{box-sizing:border-box}
+    body{margin:0;min-height:100vh;background:var(--bg);color:var(--text);font:15px/1.6 system-ui,-apple-system,sans-serif;display:grid;place-items:center;padding:20px}
+    main{width:min(100%,520px);background:var(--card);border:1px solid var(--border);border-radius:18px;padding:26px;box-shadow:0 18px 60px #0008}
+    h1{font-size:24px;margin:0 0 8px}
+    p{color:var(--muted);margin:8px 0 16px}
+    .brand{color:var(--gold);font-weight:800;letter-spacing:1.4px;font-size:12px;margin-bottom:14px}
+    .detail{padding:12px 0;border-top:1px solid var(--border);overflow-wrap:anywhere}
+    .label{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:1px}
+    ul{margin:8px 0 0;padding-left:22px;color:var(--text)}
+    .notice{background:#c9a84c12;border:1px solid #c9a84c55;border-radius:10px;padding:12px;font-size:13px;margin:18px 0}
+    .actions{display:flex;gap:10px;margin-top:20px}
+    button,a.button{flex:1;border:1px solid var(--border);border-radius:10px;padding:12px 14px;font-weight:700;font-size:14px;text-align:center;text-decoration:none;cursor:pointer}
+    #approve{background:var(--gold);color:#15120c;border-color:var(--gold)}
+    #deny{background:transparent;color:var(--text)}
+    button:disabled{opacity:.55;cursor:wait}
+    #status{min-height:24px;margin-top:14px;font-size:13px;color:var(--muted);overflow-wrap:anywhere}
+    #signin{display:none}
+    #consent{display:none}
+    .small{font-size:12px}
+  </style>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.112.3/dist/umd/supabase.js"></script>
+</head>
+<body>
+  <main>
+    <div class="brand">₹ RICHLY</div>
+    <h1>Connect an app to Richly?</h1>
+    <p>Review who is requesting access and what it is asking for before you decide.</p>
+
+    <section id="signin">
+      <p>You need to be signed in to Richly before approving this connection.</p>
+      <div class="notice">Open Richly in another tab, sign in, then return here and tap “Check sign-in”.</div>
+      <div class="actions">
+        <a class="button" href="./index.html" target="_blank" rel="noopener">Open Richly</a>
+        <button id="retry" type="button">Check sign-in</button>
+      </div>
+    </section>
+
+    <section id="consent">
+      <div class="detail">
+        <div class="label">Requesting app</div>
+        <div id="client-name">—</div>
+      </div>
+      <div class="detail">
+        <div class="label">Redirect address</div>
+        <div id="redirect-uri" class="small">—</div>
+      </div>
+      <div class="detail">
+        <div class="label">Requested identity scopes</div>
+        <ul id="scopes"></ul>
+      </div>
+      <div class="notice">
+        This Richly connection exposes one transaction-import action. It can append batches you approve, using Richly’s duplicate checks and atomic append safeguards. It does not provide tools to read your existing transactions, balances, or settings, or to delete or replace records.
+      </div>
+      <div class="actions">
+        <button id="deny" type="button">Deny</button>
+        <button id="approve" type="button">Approve</button>
+      </div>
+    </section>
+
+    <div id="status" role="status" aria-live="polite"></div>
+  </main>
+
+  <script>
+    (function () {
+      const SUPABASE_URL = "https://ywqbohjcijdujtgmylul.supabase.co";
+      const SUPABASE_ANON = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inl3cWJvaGpjaWpkdWp0Z215bHVsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzM1NjIxOTksImV4cCI6MjA4OTEzODE5OX0.DchZOqGyuDhWgTzS4jg7m23NgalS1NBeofVN9uctU0k";
+      const authorizationId = new URLSearchParams(window.location.search).get("authorization_id");
+      const statusEl = document.getElementById("status");
+      const signinEl = document.getElementById("signin");
+      const consentEl = document.getElementById("consent");
+      const approveBtn = document.getElementById("approve");
+      const denyBtn = document.getElementById("deny");
+      let client = null;
+
+      function status(message, isError) {
+        statusEl.textContent = message;
+        statusEl.style.color = isError ? "var(--red)" : "var(--muted)";
+      }
+
+      function showSignIn() {
+        signinEl.style.display = "block";
+        consentEl.style.display = "none";
+        status("Richly sign-in is required to continue.", false);
+      }
+
+      async function loadAuthorization() {
+        if (!authorizationId) {
+          status("Missing authorization request. Return to ChatGPT and start the connection again.", true);
+          return;
+        }
+        if (!window.supabase || !window.supabase.createClient) {
+          status("Could not load the secure sign-in library. Check your connection and reload.", true);
+          return;
+        }
+        if (!client) client = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON);
+
+        const { data: userData, error: userError } = await client.auth.getUser();
+        if (userError || !userData || !userData.user) {
+          showSignIn();
+          return;
+        }
+
+        status("Checking the authorization request…", false);
+        const { data, error } = await client.auth.oauth.getAuthorizationDetails(authorizationId);
+        if (error || !data) {
+          status(error ? error.message : "The authorization request could not be loaded.", true);
+          return;
+        }
+
+        // Supabase returns a redirect-only response when this client has
+        // already been approved; do not ask for consent a second time.
+        if (!("authorization_id" in data)) {
+          if (data.redirect_url) window.location.replace(data.redirect_url);
+          else status("The authorization response was incomplete.", true);
+          return;
+        }
+
+        document.getElementById("client-name").textContent =
+          (data.client && data.client.name) ? data.client.name : "Connected application";
+        document.getElementById("redirect-uri").textContent = data.redirect_uri || "Not provided";
+        const scopeList = document.getElementById("scopes");
+        scopeList.replaceChildren();
+        (data.scope || "").split(/\s+/).filter(Boolean).forEach(function (scope) {
+          const item = document.createElement("li");
+          item.textContent = scope;
+          scopeList.appendChild(item);
+        });
+        if (!scopeList.children.length) {
+          const item = document.createElement("li");
+          item.textContent = "No additional identity scopes";
+          scopeList.appendChild(item);
+        }
+
+        signinEl.style.display = "none";
+        consentEl.style.display = "block";
+        status("Check the requesting app and scopes before approving.", false);
+      }
+
+      async function decide(approve) {
+        if (!client || !authorizationId) return;
+        approveBtn.disabled = true;
+        denyBtn.disabled = true;
+        status(approve ? "Approving connection…" : "Denying connection…", false);
+        try {
+          const result = approve
+            ? await client.auth.oauth.approveAuthorization(authorizationId)
+            : await client.auth.oauth.denyAuthorization(authorizationId);
+          if (result.error || !result.data || !result.data.redirect_url) {
+            throw result.error || new Error("The authorization response was incomplete.");
+          }
+          window.location.assign(result.data.redirect_url);
+        } catch (error) {
+          status(error && error.message ? error.message : "Could not update the authorization decision.", true);
+          approveBtn.disabled = false;
+          denyBtn.disabled = false;
+        }
+      }
+
+      document.getElementById("retry").addEventListener("click", loadAuthorization);
+      approveBtn.addEventListener("click", function () { decide(true); });
+      denyBtn.addEventListener("click", function () { decide(false); });
+      loadAuthorization();
+    })();
+  </script>
+</body>
+</html>
