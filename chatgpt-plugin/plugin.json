@@ -1,0 +1,21 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "richly-import",
+  "version": "0.1.0",
+  "description": "Append user-approved transactions to Richly through authenticated, duplicate-detecting imports.",
+  "author": {
+    "name": "RichlyIndia"
+  },
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "Richly Import",
+        "shortDescription": "Append approved transactions",
+        "longDescription": "Connects to Richly using Supabase OAuth and exposes one transaction-import action. It can append approved batches but has no tools to read, delete, replace, or export existing Richly data.",
+        "developerName": "RichlyIndia",
+        "category": "Productivity",
+        "defaultPrompt": "Use Richly Import only for transaction batches I have reviewed and approved. Never delete, overwrite, or replace existing records."
+      }
+    }
+  }
+}

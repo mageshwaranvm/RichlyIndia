@@ -1,0 +1,4 @@
+project_id = "ywqbohjcijdujtgmylul"
+
+[functions.richly-mcp]
+verify_jwt = false
